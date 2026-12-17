@@ -1,0 +1,41 @@
+# Experiment: does the native library compile for 32-bit ARM?
+# It does NOT build an APK or prove that the game runs.
+name: ARMv7 compile test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Rust target
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add armv7-linux-androideabi
+      - name: Enable the Pulley interpreter on 32-bit ARM (temporary edit)
+        run: |
+          cat >> native-runtime/Cargo.toml <<'TOML'
+
+          [target.'cfg(target_arch = "arm")'.dependencies]
+          wasmtime = { version = "=49.0.0", default-features = false, features = ["pulley"] }
+          TOML
+      - name: Build native library
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:?NDK not found}"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$BIN/armv7a-linux-androideabi29-clang"
+          export CC_armv7_linux_androideabi="$BIN/armv7a-linux-androideabi29-clang"
+          export AR_armv7_linux_androideabi="$BIN/llvm-ar"
+          cargo rustc --manifest-path native-runtime/Cargo.toml --lib --crate-type cdylib \
+            --release --target armv7-linux-androideabi \
+            --no-default-features --features android-app-epoch
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: armv7-native-library
+          path: native-runtime/target/armv7-linux-androideabi/release/libravenfield_native_host.so
